@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc:*)",
+      "Bash(tree:*)",
+      "Bash(find:*)",
+      "Bash(source:*)",
+      "Bash(.venv/bin/uv pip:*)",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(which uv:*)",
+      "Bash(.venv/bin/python -c \"import pydantic; print\\(pydantic.__version__\\)\")",
+      "Bash(.venv/bin/python -c \"\nimport sys\nsys.path.insert\\(0, 'src'\\)\nfrom nemo_multimodal_rag.config import get_settings\nfrom nemo_multimodal_rag.ingestion.parser import parse_raw_results, stitch_continuations\nfrom nemo_multimodal_rag.ingestion.chunker import chunk_elements, chunks_to_dict\nfrom nemo_multimodal_rag.ingestion.embedder import embed_chunks\nfrom nemo_multimodal_rag.ingestion.image_captioner import crop_image_from_pdf, caption_all_image_chunks\nfrom nemo_multimodal_rag.retrieval.vector_store import get_qdrant_client, ensure_collection, upsert_chunks, retrieve_chunks\nfrom nemo_multimodal_rag.generation.generator import generate_answer, retrieve_and_answer\nprint\\('All imports OK'\\)\n\")",
+      "Bash(.venv/bin/python -c \"\nimport sys\nsys.path.insert\\(0, 'src'\\)\nfrom pathlib import Path\nfrom nemo_multimodal_rag.ingestion.parser import parse_raw_results, stitch_continuations\nfrom nemo_multimodal_rag.ingestion.chunker import chunk_elements, chunks_to_dict\nimport json, logging\nlogging.basicConfig\\(level=logging.INFO, format='%\\(levelname\\)s: %\\(message\\)s'\\)\n\nelements = parse_raw_results\\(Path\\('results'\\)\\)\nelements = stitch_continuations\\(elements\\)\nchunks = chunk_elements\\(elements\\)\nprint\\(\\)\nprint\\('Chunk type breakdown:'\\)\nfrom collections import Counter\ncounts = Counter\\(c.chunk_type for c in chunks\\)\nfor k, v in sorted\\(counts.items\\(\\)\\):\n    print\\(f'  {k}: {v}'\\)\nprint\\(\\)\nprint\\('Sample table chunk:'\\)\nfor c in chunks:\n    if c.chunk_type == 'table':\n        print\\(f'  Page {c.page_num}, text[:100]: {c.text[:100]}'\\)\n        break\nprint\\(\\)\nprint\\('Sample image chunk:'\\)\nfor c in chunks:\n    if c.chunk_type == 'image':\n        print\\(f'  Page {c.page_num}, bbox: {c.bbox}'\\)\n        break\n\" 2>&1)",
+      "Bash(uv pip:*)",
+      "Bash(.venv/bin/python -c \"\nfrom nemo_multimodal_rag.config import get_settings\nfrom nemo_multimodal_rag.ingestion.parser import parse_raw_results, stitch_continuations\nfrom nemo_multimodal_rag.ingestion.chunker import chunk_elements\nfrom nemo_multimodal_rag.retrieval.vector_store import retrieve_chunks\nprint\\('Package installed cleanly, all imports OK'\\)\n\")",
+      "Bash(.venv/bin/python scripts/ingest.py --help)",
+      "Bash(.venv/bin/python scripts/query_rag.py --help)",
+      "Bash(ls:*)",
+      "Bash(uv run:*)",
+      "Bash(cd:*)",
+      "WebSearch",
+      "Bash(cat:*)",
+      "WebFetch(domain:docs.mistral.ai)",
+      "WebFetch(domain:github.com)",
+      "Bash(python:*)",
+      "Bash(gh auth *)",
+      "Bash(git init *)",
+      "Bash(git add *)"
+    ]
+  }
+}
