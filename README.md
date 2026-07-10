@@ -62,6 +62,7 @@ Chunk types: `text_block` · `table` · `image` · `bibliography`
 API keys required:
 - `NVIDIA_API_KEY` — [build.nvidia.com](https://build.nvidia.com)
 - `MISTRAL_API_KEY` — [console.mistral.ai](https://console.mistral.ai) *(Mistral OCR UI only)*
+- `UNLIMITED_OCR_URL` — your own self-hosted vLLM endpoint *(Unlimited-OCR UI only, no API key needed)*
 
 ---
 
@@ -87,6 +88,7 @@ cp .env.example .env               # then fill in your keys
 ```dotenv
 NVIDIA_API_KEY=nvapi-...
 MISTRAL_API_KEY=...
+UNLIMITED_OCR_URL=http://<your-vllm-host>:8000/v1
 QDRANT_URL=http://localhost:6333
 ```
 
@@ -165,17 +167,47 @@ python scripts/query_rag.py "Summarize the paper" --no-sources
 
 ---
 
-### Streamlit Visual Inspectors
+### Streamlit Visual Inspectors — Classroom Quickstart
 
-**Nemotron-Parse Inspector** — upload PDF, parse page-by-page, see color-coded bounding boxes by element type:
+Three independent, standalone inspectors — one per OCR engine. All share the same `.venv` / `uv`-managed dependencies; no extra install needed beyond the Setup steps above. Pick whichever engine you want to demo and run its command — each opens in the browser at `http://localhost:8501` (Streamlit picks the next free port if you run more than one at once).
+
+| # | Engine | What it shows | Command |
+|---|---|---|---|
+| 1 | **Nemotron-Parse** (NVIDIA NIM) | Upload a PDF, parse page-by-page, see color-coded bounding boxes by element type (title/text/table/image/...) | `streamlit run scripts/visualize_parse.py` |
+| 2 | **Mistral OCR** | Upload a PDF, run full-document OCR in one shot, inspect markdown + image-region overlays per page | `streamlit run scripts/visualize_mistral_ocr.py` |
+| 3 | **Unlimited-OCR** (Baidu, self-hosted vLLM) | Upload an image or PDF, run OCR against your own vLLM server, inspect clean/raw markdown + color-coded bounding boxes per page | `streamlit run unlimited_ocr/app.py` |
+
+**1 — Nemotron-Parse Inspector** (needs `NVIDIA_API_KEY` in `.env`):
 ```bash
 streamlit run scripts/visualize_parse.py
 ```
 
-**Mistral OCR Inspector** — upload PDF, run full-document OCR, inspect markdown + image overlays per page:
+**2 — Mistral OCR Inspector** (needs `MISTRAL_API_KEY` in `.env`, or paste it into the sidebar):
 ```bash
 streamlit run scripts/visualize_mistral_ocr.py
 ```
+
+**3 — Unlimited-OCR Inspector** (needs a running vLLM server + `UNLIMITED_OCR_URL` in `.env`):
+```bash
+# One-time: start the model server on a GPU host (see unlimited_ocr/README.md for full details)
+docker run -d --gpus all \
+  --privileged --ipc=host \
+  -p 8000:8000 \
+  -v ~/.cache/huggingface:/root/.cache/huggingface \
+  --name unlimited-ocr \
+  vllm/vllm-openai:unlimited-ocr \
+  baidu/Unlimited-OCR \
+  --trust-remote-code \
+  --logits_processors vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor \
+  --no-enable-prefix-caching \
+  --mm-processor-cache-gb 0 \
+  --tensor-parallel-size 1
+
+# Then run the app
+streamlit run unlimited_ocr/app.py
+```
+
+See `unlimited_ocr/README.md` for troubleshooting (missing bounding boxes, empty output, token-repeat loops).
 
 ---
 
@@ -183,13 +215,13 @@ streamlit run scripts/visualize_mistral_ocr.py
 
 ```bash
 # Lint
-ruff check src/ scripts/ nemotron_parse_pipeline.py
+ruff check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
 
 # Format check
-ruff format --check src/ scripts/ nemotron_parse_pipeline.py
+ruff format --check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
 
 # Auto-fix formatting
-ruff format src/ scripts/ nemotron_parse_pipeline.py
+ruff format src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
 
 # Tests
 pytest
@@ -206,6 +238,7 @@ pytest
 | Embeddings | `nvidia/nv-embedqa-e5-v5` (1024-dim) |
 | Answer generation | `meta/llama-3.1-70b-instruct` |
 | Mistral OCR | `mistral-ocr-latest` |
+| Unlimited-OCR | `baidu/Unlimited-OCR` (MIT, self-hosted vLLM — not an NVIDIA NIM) |
 
 ---
 
@@ -231,6 +264,9 @@ nemotron-parse-mistral-ocr/
 │   ├── query_rag.py               # RAG query CLI
 │   ├── visualize_parse.py         # Streamlit: Nemotron inspector
 │   └── visualize_mistral_ocr.py   # Streamlit: Mistral OCR inspector
+├── unlimited_ocr/
+│   ├── app.py                     # Streamlit: Unlimited-OCR inspector
+│   └── README.md
 └── src/nemo_multimodal_rag/
     ├── config.py                  # pydantic-settings (all env vars)
     ├── ingestion/

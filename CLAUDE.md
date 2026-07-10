@@ -16,6 +16,7 @@ Required `.env` keys:
 ```
 NVIDIA_API_KEY=...         # for nemotron-parse, NIM vision/embed/LLM
 MISTRAL_API_KEY=...        # for Mistral OCR only
+UNLIMITED_OCR_URL=...      # vLLM OpenAI-compatible endpoint for Baidu Unlimited-OCR
 QDRANT_URL=http://localhost:6333
 ```
 
@@ -28,8 +29,8 @@ docker run -p 6333:6333 qdrant/qdrant:v1.13.3
 
 **Lint:**
 ```bash
-ruff check src/ scripts/ nemotron_parse_pipeline.py
-ruff format --check src/ scripts/ nemotron_parse_pipeline.py
+ruff check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
+ruff format --check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
 ```
 
 **Tests (no test suite yet — run manually):**
@@ -61,8 +62,9 @@ python scripts/query_rag.py "What does the figure show?" --type image --top-k 8
 
 **Streamlit UIs:**
 ```bash
-streamlit run scripts/visualize_parse.py      # Nemotron-Parse inspector
+streamlit run scripts/visualize_parse.py        # Nemotron-Parse inspector
 streamlit run scripts/visualize_mistral_ocr.py  # Mistral OCR inspector
+streamlit run unlimited_ocr/app.py              # Unlimited-OCR inspector
 ```
 
 ## Architecture
@@ -120,6 +122,9 @@ PDF → nemotron_parse_pipeline.py → results/*_raw.json
 ### 3. Streamlit visual inspectors (`scripts/`)
 - `visualize_parse.py` — uploads PDF, calls nemotron-parse per page, draws color-coded bboxes by element type. Imports `call_with_retries`, `compute_zoom`, `page_to_base64_jpeg` from `nemotron_parse_pipeline.py` at the repo root.
 - `visualize_mistral_ocr.py` — uploads PDF, sends entire document to Mistral OCR API in one shot, shows per-page markdown + image region overlays.
+
+### 4. Unlimited-OCR inspector (`unlimited_ocr/`)
+Standalone Streamlit app (own top-level folder, no shared imports). Calls Baidu's `Unlimited-OCR` model (MIT license) via a self-hosted vLLM OpenAI-compatible endpoint (`UNLIMITED_OCR_URL`, no API key — vLLM auth is `EMPTY`). Prompt must start with the literal `<image>` token or the model returns empty output; `window_size` is 128 for single images, 1024 for multi-page PDFs. Raw output has grounding tokens `<|ref|>`/`<|det|>` stripped by `clean_ocr_output()`. See `unlimited_ocr/README.md`.
 
 ## API Quirks
 

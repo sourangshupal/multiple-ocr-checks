@@ -20,6 +20,7 @@ dependencies = [
     "streamlit>=1.44.0",
     "Pillow>=11.0.0",
     "mistralai>=1.0.0",
+    "requests>=2.32.5",
 ]
 
 [project.optional-dependencies]

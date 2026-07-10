@@ -25,7 +25,28 @@
       "Bash(python:*)",
       "Bash(gh auth *)",
       "Bash(git init *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git branch *)",
+      "Bash(git commit -m 'feat: initial commit — nemotron-parse + mistral OCR multimodal RAG pipeline *)",
+      "Bash(gh repo *)",
+      "Bash(git commit -m 'docs: add detailed README with architecture, setup, and usage *)",
+      "Bash(git push *)",
+      "WebFetch(domain:huggingface.co)",
+      "WebFetch(domain:recipes.vllm.ai)",
+      "WebFetch(domain:arxiv.org)",
+      "Bash(curl -sL https://huggingface.co/baidu/Unlimited-OCR/raw/main/modeling_unlimitedocr.py)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(command -v gh)",
+      "Bash(gh --version)",
+      "Bash(gh issue *)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('TITLE:',d['title']\\); print\\('BODY:',d['body'][:2000]\\); [print\\('---COMMENT by',c['author']['login'],'---\\\\n',c['body'][:2000]\\) for c in d['comments']]\")",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('TITLE:',d['title']\\); print\\('BODY:',d['body'][:3000]\\); [print\\('---COMMENT by',c['author']['login'],'---\\\\n',c['body'][:3000]\\) for c in d['comments']]\")",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); [print\\(c['author']['login'], c.get\\('authorAssociation'\\)\\) for c in d['comments']]\")",
+      "Bash(curl -s https://raw.githubusercontent.com/baidu/Unlimited-OCR/main/README.md)",
+      "Bash(gh api *)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); [print\\(x['name'], x['path']\\) for x in d]\")",
+      "Bash(curl -s https://raw.githubusercontent.com/deepseek-ai/DeepSeek-OCR/main/README.md)",
+      "Bash(git check-ignore *)"
     ]
   }
 }
