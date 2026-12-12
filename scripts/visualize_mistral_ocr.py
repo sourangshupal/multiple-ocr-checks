@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import os
-from io import BytesIO
 from pathlib import Path
 
 import pymupdf as fitz
@@ -29,7 +28,7 @@ load_dotenv()
 # Constants
 # ---------------------------------------------------------------------------
 IMAGE_FILL_ALPHA = 40
-IMAGE_BORDER_COLOR = (34, 139, 34)   # green
+IMAGE_BORDER_COLOR = (34, 139, 34)  # green
 IMAGE_BORDER_WIDTH = 2
 MAX_FILE_SIZE_MB = 50
 
@@ -252,8 +251,7 @@ def main() -> None:
             pages_processed = getattr(usage, "pages_processed", "?")
             total_tokens = getattr(usage, "total_tokens", "?")
             st.sidebar.markdown(
-                f"**Pages processed:** {pages_processed}  \n"
-                f"**Total tokens:** {total_tokens}"
+                f"**Pages processed:** {pages_processed}  \n**Total tokens:** {total_tokens}"
             )
 
         full_md = full_markdown(st.session_state.ocr_result)
@@ -317,10 +315,7 @@ def main() -> None:
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         total_pages = len(doc)
         doc.close()
-        st.info(
-            f"PDF loaded ({total_pages} page(s)). "
-            "Press **Run OCR** in the sidebar to process."
-        )
+        st.info(f"PDF loaded ({total_pages} page(s)). Press **Run OCR** in the sidebar to process.")
         pil_img = render_page_as_pil(pdf_bytes, 0, zoom=2.0)
         st.image(pil_img, use_container_width=True, caption="Page 1 preview")
         return
@@ -403,7 +398,9 @@ def main() -> None:
                         except Exception as e:
                             st.warning(f"Could not decode image {img_id}: {e}")
                     elif not include_images:
-                        st.info("Re-run with **Include extracted images** enabled to see image data.")
+                        st.info(
+                            "Re-run with **Include extracted images** enabled to see image data."
+                        )
                     else:
                         st.info(f"No base64 data returned for {img_id}.")
 

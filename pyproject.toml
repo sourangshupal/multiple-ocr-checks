@@ -3,35 +3,37 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "nemo-multimodal-rag"
-version = "0.1.0"
-description = "Multi-modal RAG pipeline using NVIDIA NIM APIs"
+name = "multiple-ocr-checks"
+version = "0.2.0"
+description = "Side-by-side Streamlit inspectors for five OCR/document-parsing engines (cloud, self-hosted, and fully local)"
 requires-python = ">=3.12"
 dependencies = [
-    "openai>=1.30.0",
-    "qdrant-client[async]>=1.17.0",
-    "pydantic>=2.0.0",
-    "pydantic-settings>=2.0.0",
-    "tenacity>=9.0.0",
-    "rich>=14.0.0",
-    "pymupdf",
-    "python-dotenv>=1.0.0",
-    "tqdm>=4.0.0",
-    "streamlit>=1.44.0",
+    "streamlit>=1.55.0",
     "Pillow>=11.0.0",
-    "mistralai>=1.0.0",
+    "pymupdf>=1.25.0",
+    "python-dotenv>=1.0.0",
     "requests>=2.32.5",
+    "mistralai>=2,<3",
+    "openai>=1.30.0",
 ]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8.0.0",
-    "pytest-asyncio>=0.25.0",
-    "ruff>=0.11.0",
+indra = [
+    "indra-ocr>=1.2.0",
+]
+ocria = [
+    "liteparse>=2.23",
+]
+granite = [
+    "transformers>=5.23.0",
+    "accelerate",
+    "torch",
+    "torchvision",
+    "docling-core",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/nemo_multimodal_rag"]
+packages = ["scripts", "unlimited_ocr"]
 
 [tool.ruff]
 target-version = "py312"
@@ -40,6 +42,3 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP"]
 ignore = ["E501"]
-
-[tool.pytest.ini_options]
-asyncio_mode = "auto"

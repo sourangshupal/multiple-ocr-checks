@@ -1,198 +1,81 @@
-# Nemotron-Parse + Mistral OCR — Multi-Modal RAG Pipeline
+# Multiple OCR Checks
 
-A production-grade multi-modal RAG pipeline that extracts structured content from PDFs using **NVIDIA Nemotron-Parse** and **Mistral OCR**, chunks it by semantic type, generates vision captions for figures, embeds everything with NVIDIA NIM, and indexes into Qdrant for grounded Q&A.
+Five OCR / document-parsing engines, each with its own **Streamlit visual inspector** — upload a document and compare how different engines read the same page: text, layout blocks, tables, bounding boxes and reading order.
 
----
+Every inspector is standalone. Engines 3–5 run **fully locally** (no API key, no server); engine 1 is a cloud API; engine 2 runs on your own GPU server.
 
-## Architecture
+| # | Engine | Where it runs | Needs | Works offline | License |
+|---|---|---|---|---|---|
+| 1 | **Mistral OCR** (`mistral-ocr-latest`) | Mistral cloud | `MISTRAL_API_KEY` | No | Commercial API |
+| 2 | **Unlimited-OCR** (Baidu, 3B) | Your GPU host via vLLM | `UNLIMITED_OCR_URL` (no key) | Yes | MIT (model) |
+| 3 | **Indra OCR** (datalab-to, 1M-param pipeline) | Local CPU | nothing | Yes | Code Apache-2.0, weights OpenRAIL-M |
+| 4 | **OCRia-nano** (LlamaIndex, 32M-param pipeline) | Local CPU | nothing | Yes | LiteParse Apache-2.0, weights OpenRAIL-M based |
+| 5 | **Granite Docling V2 500M** (IBM, VLM) | Apple silicon (MPS) | nothing | Yes | Apache-2.0 |
 
-```
-PDF
- │
- ├─► nemotron_parse_pipeline.py
- │       • Rasterize each page to JPEG (auto-zoom to 1024×1280–1648×2048 px)
- │       • POST to nvidia/nemotron-parse via NVIDIA NIM
- │       • Output: results/*_raw.json  +  *_parsed.md
- │
- └─► scripts/ingest.py  (Phases 1–5)
-         │
-         ├─ Phase 1  parser.py          ParsedElement[] from *_raw.json
-         │           stitch_continuations()  merge <tbc> cross-page splits
-         │
-         ├─ Phase 2  chunker.py         Chunk[]
-         │           chunk_type ∈ {text_block, table, image, bibliography}
-         │
-         ├─ Phase 3  image_captioner.py  crop PDF bbox → vision caption
-         │           model: meta/llama-3.2-90b-vision-instruct (NIM)
-         │           cached to results/image_captions/
-         │
-         ├─ Phase 4  embedder.py         1024-dim dense vectors
-         │           model: nvidia/nv-embedqa-e5-v5 (NIM)
-         │
-         └─ Phase 5  vector_store.py     AsyncQdrantClient upsert (cosine HNSW)
-
-scripts/query_rag.py
-    • embed query  →  Qdrant query_points()  →  meta/llama-3.1-70b-instruct
-```
-
-All NIM calls share a single `AsyncOpenAI` client pointed at `https://integrate.api.nvidia.com/v1`.
-
----
-
-## Key Data Models
-
-| Model | Fields |
-|---|---|
-| `ParsedElement` | `page_num`, `element_type`, `text`, `bbox`, `is_tbc` |
-| `Chunk` | `chunk_id`, `chunk_type`, `text`, `page_num`, `bbox`, `section_header`, `doc_title` |
-| Qdrant payload | `chunk_id`, `chunk_type`, `text`, `original_caption`, `page_num`, `bbox`, `section_header`, `doc_title`, `source_element_types` |
-
-Chunk types: `text_block` · `table` · `image` · `bibliography`
+> The original NVIDIA Nemotron-Parse pipeline was removed: its hosted API reached end-of-life on 2026-11-16 (HTTP 410).
 
 ---
 
 ## Prerequisites
 
-| Requirement | Version |
+| Requirement | Notes |
 |---|---|
-| Python | 3.12+ |
-| uv | latest |
-| Docker | for local Qdrant |
-
-API keys required:
-- `NVIDIA_API_KEY` — [build.nvidia.com](https://build.nvidia.com)
-- `MISTRAL_API_KEY` — [console.mistral.ai](https://console.mistral.ai) *(Mistral OCR UI only)*
-- `UNLIMITED_OCR_URL` — your own self-hosted vLLM endpoint *(Unlimited-OCR UI only, no API key needed)*
+| Python 3.12+ | managed by `uv` below |
+| uv | [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/) |
+| ~8 GB free disk | one-shot install includes PyTorch (~2 GB) |
+| Apple silicon Mac | only engine 5 needs it; engines 1–4 run on any OS |
+| GPU host + Docker | only engine 2 needs it (for the vLLM server) |
 
 ---
 
-## Setup
+## Setup (one shot)
 
 ```bash
 # 1. Clone
-git clone https://github.com/sourangshupal/nemotron-parse-mistral-ocr.git
-cd nemotron-parse-mistral-ocr
+git clone https://github.com/sourangshupal/multiple-ocr-checks.git
+cd multiple-ocr-checks
 
-# 2. Virtual environment (Python 3.12)
+# 2. Create the virtual environment (Python 3.12)
 uv venv --python 3.12
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-# 3. Install dependencies
-uv pip install -e ".[dev]"
-
-# 4. Configure environment
-cp .env.example .env               # then fill in your keys
+# 3. Install EVERYTHING — all five engines' dependencies in one command
+uv pip install -r requirements.txt
 ```
 
-`.env` template:
+### 4. Configure `.env` (only if you use engines 1 and 2)
+
+Create a `.env` file in the repo root:
+
 ```dotenv
-NVIDIA_API_KEY=nvapi-...
+# Engine 1 — Mistral OCR (https://console.mistral.ai)
 MISTRAL_API_KEY=...
-UNLIMITED_OCR_URL=http://<your-vllm-host>:8000/v1
-QDRANT_URL=http://localhost:6333
+
+# Engine 2 — Unlimited-OCR, your vLLM server (https://<host>:8000/v1)
+UNLIMITED_OCR_URL=http://localhost:8000/v1
 ```
 
-```bash
-# 5. Start Qdrant
-docker run -p 6333:6333 qdrant/qdrant:v1.13.3
-```
+Engines 3, 4 and 5 need **no keys and no configuration** — models download automatically on first use.
 
 ---
 
-## Usage
+## Running the inspectors
 
-### Step 1 — Parse PDF with Nemotron-Parse
+Each engine is one command; the app opens at `http://localhost:8501` (Streamlit picks the next free port if you run several). Then upload a document and press the run button in the sidebar.
 
-```bash
-# All pages
-python nemotron_parse_pipeline.py --pdf path/to/doc.pdf --output ./results
+### 1 — Mistral OCR (cloud)
 
-# Specific pages (0-indexed)
-python nemotron_parse_pipeline.py --pdf path/to/doc.pdf --output ./results --pages 0 1 2
-
-# Higher resolution for dense pages
-python nemotron_parse_pipeline.py --pdf path/to/doc.pdf --output ./results --zoom 2.5
-
-# Increase token budget for pages with lots of content
-python nemotron_parse_pipeline.py --pdf path/to/doc.pdf --output ./results --max-tokens 8192
-
-# Save page images for inspection
-python nemotron_parse_pipeline.py --pdf path/to/doc.pdf --output ./results --save-images
-```
-
-Outputs per page: `results/<stem>_page_NNNN_raw.json` + `results/<stem>_page_NNNN_parsed.md`
-
----
-
-### Step 2 — Ingest into Qdrant (Phases 1–5)
-
-```bash
-# Default (reads results/ and docling_report.pdf from config)
-python scripts/ingest.py
-
-# Custom paths
-python scripts/ingest.py --pdf path/to/doc.pdf --results-dir ./results
-
-# Skip vision captioning (faster, no meta/llama-3.2-90b calls)
-python scripts/ingest.py --skip-vision
-
-# Drop and recreate the Qdrant collection
-python scripts/ingest.py --recreate
-```
-
-Reports saved to `results/reports/`:
-- `00_parsed_document.md` — all elements from Phase 1
-- `01_chunks_pre_captioning.md` — chunks before vision captions
-- `02_chunks_post_captioning.md` — chunks after vision captions
-
----
-
-### Step 3 — Query the RAG Knowledge Base
-
-```bash
-# Basic question
-python scripts/query_rag.py "What is the overall architecture?"
-
-# Filter to a specific chunk type
-python scripts/query_rag.py "Describe the benchmark table" --type table
-python scripts/query_rag.py "What does the figure show?" --type image
-python scripts/query_rag.py "List key references" --type bibliography
-
-# Retrieve more context
-python scripts/query_rag.py "How does the pipeline handle images?" --top-k 8
-
-# Hide source chunks
-python scripts/query_rag.py "Summarize the paper" --no-sources
-```
-
----
-
-### Streamlit Visual Inspectors — Classroom Quickstart
-
-Three independent, standalone inspectors — one per OCR engine. All share the same `.venv` / `uv`-managed dependencies; no extra install needed beyond the Setup steps above. Pick whichever engine you want to demo and run its command — each opens in the browser at `http://localhost:8501` (Streamlit picks the next free port if you run more than one at once).
-
-| # | Engine | What it shows | Command |
-|---|---|---|---|
-| 1 | **Nemotron-Parse** (NVIDIA NIM) | Upload a PDF, parse page-by-page, see color-coded bounding boxes by element type (title/text/table/image/...) | `streamlit run scripts/visualize_parse.py` |
-| 2 | **Mistral OCR** | Upload a PDF, run full-document OCR in one shot, inspect markdown + image-region overlays per page | `streamlit run scripts/visualize_mistral_ocr.py` |
-| 3 | **Unlimited-OCR** (Baidu, self-hosted vLLM) | Upload an image or PDF, run OCR against your own vLLM server, inspect clean/raw markdown + color-coded bounding boxes per page | `streamlit run unlimited_ocr/app.py` |
-
-**1 — Nemotron-Parse Inspector** (needs `NVIDIA_API_KEY` in `.env`):
-```bash
-streamlit run scripts/visualize_parse.py
-```
-
-**2 — Mistral OCR Inspector** (needs `MISTRAL_API_KEY` in `.env`, or paste it into the sidebar):
 ```bash
 streamlit run scripts/visualize_mistral_ocr.py
 ```
 
-**3 — Unlimited-OCR Inspector** (needs a running vLLM server + `UNLIMITED_OCR_URL` in `.env`):
+Upload a PDF (≤ 50 MB). The whole document is processed in one API call; per page you get the markdown, extracted images and tables, and image-region overlays. Requires `MISTRAL_API_KEY` in `.env` (or paste it in the sidebar).
+
+### 2 — Unlimited-OCR (self-hosted vLLM, GPU host)
+
 ```bash
-# One-time: start the model server on a GPU host (see unlimited_ocr/README.md for full details)
-docker run -d --gpus all \
-  --privileged --ipc=host \
-  -p 8000:8000 \
+# Start the model server once (GPU host — see unlimited_ocr/README.md for details)
+docker run -d --gpus all --privileged --ipc=host -p 8000:8000 \
   -v ~/.cache/huggingface:/root/.cache/huggingface \
   --name unlimited-ocr \
   vllm/vllm-openai:unlimited-ocr \
@@ -203,81 +86,70 @@ docker run -d --gpus all \
   --mm-processor-cache-gb 0 \
   --tensor-parallel-size 1
 
-# Then run the app
+# Then, on any machine that can reach the server:
 streamlit run unlimited_ocr/app.py
 ```
 
-See `unlimited_ocr/README.md` for troubleshooting (missing bounding boxes, empty output, token-repeat loops).
+Upload an image or PDF. Per page you get clean or raw markdown (raw keeps the `<|det|>` grounding tokens) and color-coded bounding boxes per element type. If no boxes appear, see the troubleshooting section in `unlimited_ocr/README.md`.
+
+### 3 — Indra OCR (local CPU)
+
+```bash
+streamlit run scripts/visualize_indra_ocr.py
+```
+
+Upload an image or PDF. **First run downloads ~114 MB of models** (cached afterwards). Sidebar controls: text-layer mode, math recognition, headers/footers, DPI, threads. Per page: layout blocks color-coded by label with reading order, line boxes with OCR confidence, and tabs for markdown / text / lines / blocks / timings / JSON. A typical page takes well under a second on CPU.
+
+### 4 — OCRia-nano (local CPU)
+
+```bash
+streamlit run scripts/visualize_ocria_nano.py
+```
+
+Upload an image or PDF. On first launch, press **⬇️ Download models (~60 MB)** in the sidebar. Per page: layout blocks by kind, text-item line boxes with OCR confidence, per-cell table grids, a **needs-OCR verdict** per page, and tabs for markdown / text / text items / blocks / JSON. Several pages per second on CPU.
+
+### 5 — Granite Docling 500M (Apple silicon)
+
+```bash
+streamlit run scripts/visualize_granite_docling.py
+```
+
+Upload an image or PDF. **First run downloads ~1.1 GB of weights** (cached afterwards). Each page is converted by the VLM into **DocLang** — every element with its type and a 512×512-grid bounding box. The sidebar selects the prompt (full page, tables only, formulas only, text with locations, or + picture descriptions) and the vision route (auto density router / 64 / 256 tokens per tile). Expect seconds to a few minutes per page on an M1/M2/M3. Per page: elements overlaid on the render, markdown export, raw DocLang, element table and JSON.
+
+---
+
+## Comparing engines on the same document
+
+1. Pick a document with a table and a picture, e.g. a paper from [arXiv](https://arxiv.org).
+2. Run it through engines 3, 4 and 5 (all local, no setup) and compare:
+   - **Boxes**: do the layout blocks line up with what you see? (Each app draws them over the rendered page.)
+   - **Tables**: engine 4 draws per-cell grids; engine 5 keeps merged/header cells in its table structure; engine 3 writes tables as HTML.
+   - **Speed**: engines 3–4 are CPU-fast, engine 5 is VLM-slow but structure-rich.
+   - **Picture content**: only engines 2 and 5 read the text printed inside pictures/captions.
 
 ---
 
 ## Development
 
 ```bash
-# Lint
-ruff check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
-
-# Format check
-ruff format --check src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
-
-# Auto-fix formatting
-ruff format src/ scripts/ unlimited_ocr/ nemotron_parse_pipeline.py
-
-# Tests
-pytest
+ruff check scripts/ unlimited_ocr/
+ruff format --check scripts/ unlimited_ocr/
 ```
 
----
+There is no test suite; each app is exercised manually through the browser.
 
-## NIM Models Used
-
-| Role | Model |
-|---|---|
-| PDF parsing | `nvidia/nemotron-parse` |
-| Vision captioning | `meta/llama-3.2-90b-vision-instruct` |
-| Embeddings | `nvidia/nv-embedqa-e5-v5` (1024-dim) |
-| Answer generation | `meta/llama-3.1-70b-instruct` |
-| Mistral OCR | `mistral-ocr-latest` |
-| Unlimited-OCR | `baidu/Unlimited-OCR` (MIT, self-hosted vLLM — not an NVIDIA NIM) |
-
----
-
-## Important API Constraints
-
-- **nemotron-parse image size**: must be 1024×1280 – 1648×2048 px. `compute_zoom()` auto-clamps.
-- **Payload limit**: 4 MB per request. JPEG quality steps down 92→60 automatically to fit.
-- **Retries**: 5xx errors retry 3× with exponential backoff. 400/401/403/404/422 fail immediately.
-- **Qdrant client ≥ 1.16**: use `query_points()` (not `search()`), `upsert()` (not `upload_records()`).
-- **`<tbc>` stitching**: nemotron-parse appends `<tbc>` when token limit hit mid-element. `stitch_continuations()` merges cross-page splits before chunking.
-- **Vision caption cache**: re-runs skip already-captioned images (`results/image_captions/`).
-
----
-
-## Project Structure
+## Project structure
 
 ```
-nemotron-parse-mistral-ocr/
-├── nemotron_parse_pipeline.py     # standalone PDF → JSON/MD CLI
-├── pyproject.toml
+multiple-ocr-checks/
+├── pyproject.toml                  # deps + per-engine extras ([indra], [ocria], [granite])
+├── requirements.txt                # pinned, all extras — the one-shot install
 ├── scripts/
-│   ├── ingest.py                  # phases 1–5 orchestrator
-│   ├── query_rag.py               # RAG query CLI
-│   ├── visualize_parse.py         # Streamlit: Nemotron inspector
-│   └── visualize_mistral_ocr.py   # Streamlit: Mistral OCR inspector
-├── unlimited_ocr/
-│   ├── app.py                     # Streamlit: Unlimited-OCR inspector
-│   └── README.md
-└── src/nemo_multimodal_rag/
-    ├── config.py                  # pydantic-settings (all env vars)
-    ├── ingestion/
-    │   ├── parser.py              # Phase 1: JSON → ParsedElement + <tbc> stitch
-    │   ├── chunker.py             # Phase 2: ParsedElement → Chunk
-    │   ├── image_captioner.py     # Phase 3: bbox crop → vision caption
-    │   └── embedder.py            # Phase 4: text → 1024-dim vectors
-    ├── retrieval/
-    │   └── vector_store.py        # Phase 5: Qdrant upsert + query_points
-    ├── generation/
-    │   └── generator.py           # RAG answer generation
-    └── reporting/
-        └── reports.py             # Markdown reports + image crops
+│   ├── visualize_mistral_ocr.py    # Engine 1 — Mistral OCR (cloud)
+│   ├── visualize_indra_ocr.py      # Engine 3 — Indra OCR (local CPU)
+│   ├── visualize_ocria_nano.py     # Engine 4 — OCRia-nano / LiteParse (local CPU)
+│   └── visualize_granite_docling.py# Engine 5 — Granite Docling 500M (Apple silicon MPS)
+└── unlimited_ocr/
+    ├── app.py                      # Engine 2 — Unlimited-OCR (self-hosted vLLM)
+    └── README.md                   # server setup + troubleshooting
 ```
