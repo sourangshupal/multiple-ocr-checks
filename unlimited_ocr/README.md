@@ -7,18 +7,18 @@ Streamlit inspector for [Baidu Unlimited-OCR](https://github.com/baidu/Unlimited
 Requires the dedicated `vllm/vllm-openai:unlimited-ocr` image (a stock/pip vLLM build won't register the model correctly) and the `--logits_processors` flag (without it, long documents loop on repeated tokens):
 
 ```bash
+docker rm -f unlimited-ocr
+
 docker run -d --gpus all \
   --privileged --ipc=host \
   -p 8000:8000 \
   -v ~/.cache/huggingface:/root/.cache/huggingface \
   --name unlimited-ocr \
-  vllm/vllm-openai:unlimited-ocr \
-  baidu/Unlimited-OCR \
-  --trust-remote-code \
-  --logits_processors vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor \
-  --no-enable-prefix-caching \
-  --mm-processor-cache-gb 0 \
-  --tensor-parallel-size 1
+  --entrypoint /bin/bash \
+  vllm/vllm-openai:v0.26.0 \
+  -c '(uv pip install --system --no-cache addict matplotlib easydict einops pymupdf psutil || pip install --no-cache-dir addict matplotlib easydict einops pymupdf psutil) && P=$(python3 -c "import transformers.utils.import_utils as m; print(m.__file__)") && (grep -q "def is_torch_fx_available" "$P" || printf "\ndef is_torch_fx_available():\n    return False\n" >> "$P") && exec vllm serve baidu/Unlimited-OCR --revision 07dea83 --tokenizer-revision 07dea83 --trust-remote-code --logits_processors vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor --no-enable-prefix-caching --mm-processor-cache-gb 0 --tensor-parallel-size 1'
+
+docker logs -f unlimited-ocr
 ```
 
 Server exposes an OpenAI-compatible endpoint at `http://<host>:8000/v1`. No API key needed — vLLM auth is `EMPTY`.
